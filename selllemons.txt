@@ -1,0 +1,205 @@
+-- Safe library initialization wrapper
+local success, CalmLib = pcall(function()
+    return loadstring(game:HttpGet("https://raw.githubusercontent.com/IcantAffordSynapse/calmlib/refs/heads/main/src.lua"))()
+end)
+
+if not success or not CalmLib then
+    warn("--- [HYBRID LEMON ERROR] ---")
+    warn("Failed to load CalmLib framework from GitHub source link!")
+    return
+end
+
+-- Initialize Window
+local window = CalmLib:win("Hybrid lemon")
+local section1 = window:tab("Autofarm", "rbxassetid://109121102062195")
+local section2 = window:tab("Settings", "rbxassetid://99579688577014")
+
+local plr = game:GetService("Players").LocalPlayer
+
+getgenv().farming = false
+getgenv().farmsettings = {
+    purchase = true,
+    upgrade = true,
+    collect = true,
+    cashdrop = true,
+    fruit = true
+}
+
+local tycoon
+for _, v in pairs(workspace:GetChildren()) do
+    if v.Name:find("Tycoon") and v:FindFirstChild("Owner") and v.Owner.Value == plr then
+        tycoon = v
+        break
+    end
+end
+
+local PurchasesFold = tycoon and tycoon:FindFirstChild("Purchases")
+
+-- Destroys visuals to maximize processing output frames
+local function cleanParticles(obj)
+    if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Sparkles") then
+        obj.Enabled = false
+        task.defer(function() obj:Destroy() end)
+    end
+end
+
+-- Unrestricted purchase: Price and wallet balance checks completely removed
+local function processButtonInstant(btn)
+    if btn:GetAttribute("Shown") and btn:GetAttribute("Enabled") and not btn:GetAttribute("Purchased") then
+        if btn:FindFirstChild("Button") then
+            
+            local btnColor = btn.Button.Color
+            local r = math.round(btnColor.R * 255)
+            local g = math.round(btnColor.G * 255)
+            local b = math.round(btnColor.B * 255)
+            
+            -- Keep only the safety check for the specific locked gray color
+            if r == 102 and g == 102 and b == 102 then
+                return
+            end
+
+            if plr.Character and plr.Character:FindFirstChild("Head") then
+                firetouchinterest(plr.Character.Head, btn.Button, true)
+                firetouchinterest(plr.Character.Head, btn.Button, false)
+            end
+        end
+    end
+end
+
+section1:toggle("Autofarm", false, function(bool)
+    getgenv().farming = bool
+    if not getgenv().farming then return end
+    
+    -- THREAD 1: Income Stream Collector
+    task.spawn(function()
+        while getgenv().farming and tycoon do
+            local stands = tycoon:FindFirstChild("Values") and tycoon.Values:FindFirstChild("Income") and tycoon.Values.Income:FindFirstChild("Streams")
+            if getgenv().farmsettings.collect and stands then
+                for _, v in pairs(stands:GetChildren()) do
+                    if tycoon.Remotes:FindFirstChild("WakeIncomeStream") then
+                        tycoon.Remotes.WakeIncomeStream:InvokeServer(v.Name)
+                    end
+                end
+            end
+            task.wait(0.1)
+        end
+    end)
+
+    -- THREAD 2: Unrestricted Multi-Button Sweeper
+    task.spawn(function()
+        while getgenv().farming do
+            if getgenv().farmsettings.purchase and PurchasesFold then
+                pcall(function()
+                    for _, fold in pairs(PurchasesFold:GetChildren()) do
+                        local buttonsObj = fold:FindFirstChild("Buttons")
+                        if buttonsObj then
+                            for _, nFold in pairs(buttonsObj:GetChildren()) do
+                                if nFold:IsA("Folder") then
+                                    for _, btn in pairs(nFold:GetChildren()) do
+                                        processButtonInstant(btn)
+                                    end
+                                elseif nFold:IsA("Model") then
+                                    processButtonInstant(nFold)
+                                end
+                            end
+                        end
+                    end
+                end)
+            end
+            task.wait(0.01)
+        end
+    end)
+
+    -- THREAD 3: Instant Upgrades Loop
+    task.spawn(function()
+        while getgenv().farming do
+            if getgenv().farmsettings.upgrade and PurchasesFold then
+                pcall(function()
+                    for _, fold in pairs(PurchasesFold:GetChildren()) do
+                        local targetFold = fold:FindFirstChild(fold.Name)
+                        if targetFold and targetFold:GetAttribute("Enabled") then
+                            local upgradeObj = targetFold:FindFirstChild(fold.Name)
+                            if upgradeObj and upgradeObj:FindFirstChild("Upgrade") then
+                                upgradeObj.Upgrade:InvokeServer(1)
+                            end
+                        end
+                    end
+                end)
+            end
+            game:GetService("RunService").Heartbeat:Wait()
+        end
+    end)
+
+    -- THREAD 4: Cash Drop Collection
+    task.spawn(function()
+        while getgenv().farming do
+            if getgenv().farmsettings.cashdrop and workspace:FindFirstChild("CashDrops") then
+                pcall(function()
+                    for _, v in pairs(workspace.CashDrops:GetChildren()) do
+                        if plr.Character and plr.Character:FindFirstChild("Head") and v:IsA("BasePart") then
+                            firetouchinterest(plr.Character.Head, v, true)
+                            firetouchinterest(plr.Character.Head, v, false)
+                        end
+                    end
+                end)
+            end
+            task.wait(0.05)
+        end
+    end)
+
+    -- THREAD 5: Sniper-Engine ClickFruitService Execution
+    task.spawn(function()
+        local fruitService = game:GetService("ReplicatedStorage"):FindFirstChild("ClickFruitService") or tycoon:FindFirstChild("ClickFruitService")
+        
+        for _, obj in pairs(workspace:GetDescendants()) do cleanParticles(obj) end
+        workspace.DescendantAdded:Connect(cleanParticles)
+
+        while getgenv().farming do
+            if getgenv().farmsettings.fruit then
+                pcall(function()
+                    for _, obj in pairs(workspace:GetChildren()) do
+                        if obj.Name == "LemonTree" or (tycoon and obj == tycoon) then
+                            for _, fruit in pairs(obj:GetChildren()) do
+                                if fruit.Name == "Fruit" and fruit:IsA("BasePart") then
+                                    local fruitID = fruit:GetAttribute("FruitID") or 54.389
+                                    local position = fruit.Position
+                                    
+                                    if fruitService and fruitService:FindFirstChild("Clicked") then
+                                        fruitService.Clicked:FireServer(fruitID, position, false)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end)
+            end
+            game:GetService("RunService").Heartbeat:Wait()
+        end
+    end)
+end)
+
+section1:label("Settings:")
+
+section1:toggle("Auto Purchase", true, function(v) getgenv().farmsettings.purchase = v end)
+section1:toggle("Auto Collect", true, function(v) getgenv().farmsettings.collect = v end)
+section1:toggle("Auto Upgrade", true, function(v) getgenv().farmsettings.upgrade = v end)
+section1:toggle("Auto Cash Drop", true, function(v) getgenv().farmsettings.cashdrop = v end)
+section1:toggle("Auto Pickup Lemons", true, function(v) getgenv().farmsettings.fruit = v end)
+
+getgenv().antiafk = true
+plr.Idled:Connect(function()
+    if not getgenv().antiafk then return end
+    game:GetService("VirtualUser"):Button2Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+    game:GetService("VirtualUser"):Button2Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+end)
+
+section2:toggle("Disable 3D Rendering", false, function(v)
+    game:GetService("RunService"):Set3dRenderingEnabled(not v)
+end)
+
+section2:toggle("Anti AFK", true, function(v)
+    getgenv().antiafk = v
+end)
+
+section2:label("--- Credits ---")
+section2:label("Made By Eclipse .valveanticheat")
