@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEONTAP — osu!mania / Quaver-style rhythm game</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>window.JSZip||document.write('<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"><\/script>');</script>
+<style>
+  :root{
+    --bg:#0a0b14; --bg2:#0f1120; --panel:#141830; --panel2:#1b2142;
+    --line:#2a3160; --txt:#e8ecff; --dim:#8a93c7; --dim2:#5a62a0;
+    --neon:#39c2ff; --neon2:#b06bff; --pink:#ff4fa3; --good:#54f0b8;
+    --gold:#ffd24a; --red:#ff5b6e;
+    --marv:#8be9ff; --perf:#ffd24a; --great:#54f0b8; --goodj:#59b0ff; --okay:#b06bff; --miss:#ff5b6e;
+    --font:'Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(1200px 700px at 70% -10%,#1a1d3a 0%,var(--bg) 55%),var(--bg);
+    color:var(--txt);font-family:var(--font);overflow:hidden;user-select:none;
+    -webkit-font-smoothing:antialiased;
+  }
+  #app{position:fixed;inset:0;display:flex;flex-direction:column}
+  .hidden{display:none !important}
+  button{font-family:var(--font);cursor:pointer;color:var(--txt);border:none;background:none}
+  .btn{
+    background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:12px;padding:11px 18px;font-size:14px;
+    font-weight:600;transition:.14s;letter-spacing:.3px;
+  }
+  .btn:hover{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon),0 6px 22px rgba(57,194,255,.18);transform:translateY(-1px)}
+  .btn.primary{background:linear-gradient(135deg,var(--neon),var(--neon2));color:#07101e;border:none}
+  .btn.primary:hover{box-shadow:0 8px 30px rgba(120,120,255,.4)}
+  .btn.ghost{background:transparent}
+  .btn.sm{padding:7px 12px;font-size:12px;border-radius:9px}
+  input,select{font-family:var(--font);background:var(--bg2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;outline:none}
+  input:focus,select:focus{border-color:var(--neon)}
+  .scroll{overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .scroll::-webkit-scrollbar{width:9px}
+  .scroll::-webkit-scrollbar-thumb{background:var(--line);border-radius:9px}
+
+  /* ---------- Top bar ---------- */
+  #topbar{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(20,24,48,.75),rgba(10,11,20,.2));backdrop-filter:blur(6px);z-index:5}
+  .logo{font-weight:800;font-size:22px;letter-spacing:2px;
+    background:linear-gradient(90deg,var(--neon),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .logo small{font-size:10px;letter-spacing:3px;color:var(--dim);display:block;margin-top:-3px;-webkit-text-fill-color:var(--dim)}
+  .nav{display:flex;gap:8px;margin-left:10px}
+  .nav .tab{padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600;color:var(--dim);border:1px solid transparent}
+  .nav .tab.active{color:var(--txt);background:var(--panel);border-color:var(--line)}
+  .nav .tab:hover{color:var(--txt)}
+  #topbar .spacer{flex:1}
+  .pill{font-size:12px;color:var(--dim);background:var(--panel);border:1px solid var(--line);padding:6px 12px;border-radius:20px}
+
+  /* ---------- Screens ---------- */
+  #screens{flex:1;position:relative;overflow:hidden}
+  .screen{position:absolute;inset:0;padding:22px;display:flex;flex-direction:column;gap:16px}
+
+  .section-title{font-size:13px;letter-spacing:2px;color:var(--dim);text-transform:uppercase;font-weight:700}
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+
+  /* ---------- Search ---------- */
+  #screen-search .searchbar{display:flex;gap:10px;align-items:center}
+  #searchInput{flex:1;font-size:15px}
+  .chipbar{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{font-size:12px;padding:6px 12px;border-radius:20px;border:1px solid var(--line);color:var(--dim);background:var(--panel)}
+  .chip.on{color:#07101e;background:linear-gradient(135deg,var(--neon),var(--neon2));border-color:transparent;font-weight:700}
+  #searchResults{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;align-content:start;padding-right:6px}
+  .card{display:flex;gap:12px;background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);
+    border-radius:14px;padding:10px;overflow:hidden;position:relative;min-height:92px}
+  .card:hover{border-color:var(--neon2)}
+  .card .cover{width:96px;height:72px;border-radius:9px;object-fit:cover;background:var(--panel2);flex:none}
+  .card .meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .card .t{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card .a{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card .c{font-size:11px;color:var(--dim2)}
+  .card .diffs{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+  .dbadge{font-size:10px;padding:2px 7px;border-radius:7px;background:var(--panel2);border:1px solid var(--line);color:var(--neon)}
+  .card .actions{display:flex;flex-direction:column;gap:6px;justify-content:center;flex:none}
+  .status-note{color:var(--dim);font-size:13px;padding:10px 2px}
+  .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--dim);height:100%;text-align:center}
+  .empty .big{font-size:40px}
+  .prog{height:4px;background:var(--panel2);border-radius:4px;overflow:hidden;margin-top:6px}
+  .prog>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--neon),var(--pink));transition:.15s}
+
+  /* ---------- Library ---------- */
+  #libList{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-content:start}
+
+  /* drop hint */
+  #dropHint{position:fixed;inset:0;background:rgba(10,11,20,.85);z-index:50;display:flex;align-items:center;justify-content:center;
+    border:3px dashed var(--neon);border-radius:0;font-size:24px;color:var(--neon);font-weight:800;letter-spacing:2px}
+
+  /* ---------- Difficulty modal ---------- */
+  .modal{position:fixed;inset:0;background:rgba(6,7,14,.72);z-index:40;display:flex;align-items:center;justify-content:center;padding:20px}
+  .modal .box{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:18px;
+    width:min(560px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .modal .hd{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center}
+  .modal .hd img{width:84px;height:62px;border-radius:9px;object-fit:cover;background:var(--panel2)}
+  .modal .bd{padding:14px 20px;overflow-y:auto}
+  .modal .ft{padding:14px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px}
+  .diffrow{display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid var(--line);border-radius:11px;margin-bottom:8px;background:var(--bg2)}
+  .diffrow:hover{border-color:var(--neon)}
+  .diffrow .kc{font-weight:800;color:var(--neon);width:40px;text-align:center}
+  .diffrow .dv{flex:1;min-width:0}
+  .diffrow .dv .nm{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .diffrow .dv .st{font-size:11px;color:var(--dim)}
+
+  /* ---------- Settings ---------- */
+  .settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-content:start}
+  .set-card{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:14px;padding:16px}
+  .set-card h3{font-size:13px;letter-spacing:1px;text-transform:uppercase;color:var(--dim);margin-bottom:12px}
+  .field{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+  .field label{font-size:13px}
+  .field .val{font-size:13px;color:var(--neon);font-weight:700;min-width:54px;text-align:right}
+  input[type=range]{-webkit-appearance:none;appearance:none;height:5px;border-radius:5px;background:var(--panel2);flex:1;max-width:220px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--neon);cursor:pointer;box-shadow:0 0 0 3px rgba(57,194,255,.25)}
+  .keybinds{display:flex;gap:6px;flex-wrap:wrap}
+  .keyslot{width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+  .keyslot.bind{border-color:var(--pink);color:var(--pink);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.4}}
+
+  /* ---------- Skins ---------- */
+  #skinGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;align-content:start}
+  .skincard{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .skincard.active{border-color:var(--neon);box-shadow:0 0 0 1px var(--neon)}
+  .skinprev{height:120px;display:flex;align-items:flex-end;justify-content:center;gap:6px;padding-bottom:10px;background:#07080f;position:relative;overflow:hidden}
+  .skinprev .ln{width:26px;border-radius:6px 6px 0 0;height:70%}
+  .skinprev .rc{position:absolute;bottom:10px;width:100%;height:4px;background:#fff;opacity:.35}
+  .skincard .nm{padding:11px 13px;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600}
+
+  /* ---------- Gameplay ---------- */
+  #screen-game{padding:0;background:#05060c}
+  #gameWrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  #gcanvas{display:block;touch-action:none}
+  #pauseBtn{position:absolute;top:14px;left:50%;transform:translateX(-50%);pointer-events:auto;opacity:.75;z-index:10}
+  #touchHint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--dim);pointer-events:none}
+  #hud{position:absolute;inset:0;pointer-events:none;font-variant-numeric:tabular-nums}
+  #accBig{position:absolute;top:18px;right:26px;font-size:30px;font-weight:800;letter-spacing:1px}
+  #scoreBig{position:absolute;top:54px;right:26px;font-size:16px;color:var(--dim);font-weight:700}
+  #songTag{position:absolute;top:18px;left:26px;font-size:13px;color:var(--dim);max-width:40vw}
+  #songTag b{color:var(--txt);display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #progbar{position:absolute;top:0;left:0;height:4px;background:linear-gradient(90deg,var(--neon),var(--pink));width:0}
+  #countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:900;color:#fff;opacity:0}
+  #pauseMenu{position:absolute;inset:0;background:rgba(5,6,12,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:20}
+  #pauseMenu h2{font-size:30px;font-weight:800;letter-spacing:2px}
+  .loadspin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:var(--dim);z-index:15}
+  .spinner{width:46px;height:46px;border:4px solid var(--panel2);border-top-color:var(--neon);border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---------- Results ---------- */
+  #screen-results{align-items:center;justify-content:center}
+  .resbox{width:min(720px,100%);background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:20px;padding:28px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+  .resbox .rtop{display:flex;gap:22px;align-items:center;margin-bottom:22px}
+  .grade{font-size:92px;font-weight:900;line-height:.9;width:150px;text-align:center}
+  .rmeta{flex:1}
+  .rmeta .rt{font-size:22px;font-weight:800}
+  .rmeta .ra{color:var(--dim);font-size:14px}
+  .rmeta .rd{color:var(--dim2);font-size:12px;margin-top:4px}
+  .resacc{font-size:46px;font-weight:900;text-align:right}
+  .resacc small{display:block;font-size:13px;color:var(--dim);font-weight:600}
+  .judge-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0}
+  .jcell{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center}
+  .jcell .jn{font-size:12px;font-weight:700;letter-spacing:1px}
+  .jcell .jv{font-size:20px;font-weight:800}
+  .resfoot{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+  .bigstat{display:flex;gap:26px}
+  .bigstat div span{display:block;font-size:11px;color:var(--dim);letter-spacing:1px}
+  .bigstat div b{font-size:22px}
+
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);
+    padding:12px 20px;border-radius:12px;font-size:13px;z-index:60;box-shadow:0 10px 40px rgba(0,0,0,.5);max-width:80vw;text-align:center}
+  a{color:var(--neon)}
+  .mini{font-size:11px;color:var(--dim2)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="logo">NEONTAP<small>MANIA ENGINE</small></div>
+    <div class="nav" id="nav">
+      <div class="tab active" data-s="search">Song Search</div>
+      <div class="tab" data-s="library">Library</div>
+      <div class="tab" data-s="skins">Skins</div>
+      <div class="tab" data-s="settings">Settings</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="pill" id="libCount">0 maps loaded</div>
+    <button class="btn sm" id="importBtn">Import .osz / .osk</button>
+  </div>
+
+  <div id="screens">
+    <!-- SEARCH -->
+    <div class="screen" id="screen-search">
+      <div class="section-title">Import songs from osu! &middot; powered by osu.direct</div>
+      <div class="searchbar">
+        <input id="searchInput" placeholder="Search a song, artist, or mapper…  (e.g. camellia, savage, tatsh)">
+        <button class="btn primary" id="searchGo">Search</button>
+      </div>
+      <div class="chipbar" id="modeChips">
+        <div class="chip on" data-mode="3">4K-7K mania</div>
+        <div class="chip" data-mode="0">osu! (std→auto 4K)</div>
+        <div class="chip" data-mode="">any mode</div>
+        <div style="flex:1"></div>
+        <div class="chip" data-status="ranked">ranked</div>
+        <div class="chip" data-status="">any status</div>
+      </div>
+      <div id="searchStatus" class="status-note"></div>
+      <div id="searchResults" class="scroll">
+        <div class="empty">
+          <div class="big">🔎</div>
+          <div>Search osu!'s catalogue and import maps straight into the game.<br>
+          Mania maps play natively; other modes are auto-converted to 4K.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LIBRARY -->
+    <div class="screen hidden" id="screen-library">
+      <div class="row"><div class="section-title">Your library</div><div style="flex:1"></div>
+        <button class="btn sm ghost" id="clearLib">Clear library</button></div>
+      <div id="libList" class="scroll">
+        <div class="empty"><div class="big">🎵</div><div>No maps yet. Search for songs or drop an <b>.osz</b> file anywhere.</div></div>
+      </div>
+    </div>
+
+    <!-- SKINS -->
+    <div class="screen hidden" id="screen-skins">
+      <div class="row"><div class="section-title">Skins</div><div style="flex:1"></div>
+        <button class="btn sm" id="importSkinBtn">Import .osk skin</button></div>
+      <div class="status-note">Built-in skins work instantly. Import any osu! <b>.osk</b> file to pull in its mania note &amp; key art, or grab one from the catalog below.</div>
+      <div id="skinGrid" class="scroll"></div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="screen hidden" id="screen-settings">
+      <div class="section-title">Settings</div>
+      <div class="settings-grid scroll">
+        <div class="set-card">
+          <h3>Gameplay</h3>
+          <div class="field"><label>Scroll speed</label><input type="range" id="setSpeed" min="8" max="40" step="1"><span class="val" id="setSpeedV"></span></div>
+          <div class="field"><label>Audio offset (ms)</label><input type="range" id="setOffset" min="-150" max="150" step="1"><span class="val" id="setOffsetV"></span></div>
+          <div class="field"><label>Scroll direction</label>
+            <select id="setScroll"><option value="down">Downscroll</option><option value="up">Upscroll</option></select></div>
+          <div class="field"><label>No-fail (practice)</label><input type="checkbox" id="setNoFail"></div>
+          <div class="field"><label>Hit sounds</label><input type="checkbox" id="setHitsound"></div>
+        </div>
+        <div class="set-card">
+          <h3>Key bindings</h3>
+          <div style="margin-bottom:10px;font-size:12px;color:var(--dim)">Click a slot then press a key. Each row = one key-count layout.</div>
+          <div id="keybindArea"></div>
+        </div>
+        <div class="set-card" style="grid-column:1/-1">
+          <h3>About / how import works</h3>
+          <div style="font-size:13px;color:var(--dim);line-height:1.7">
+            Online import uses the public <b>osu.direct</b> mirror. If your browser blocks the cross-origin request,
+            NEONTAP automatically retries through a CORS proxy, and you can always drag-and-drop a local
+            <b>.osz</b> file (downloaded from osu! or any mirror) — that path never touches the network.
+            Imported maps are cached in your browser (IndexedDB) so they survive reloads.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME -->
+    <div class="screen hidden" id="screen-game">
+      <div id="gameWrap"><canvas id="gcanvas"></canvas></div>
+      <div id="hud">
+        <div id="progbar"></div>
+        <div id="songTag"></div>
+        <div id="accBig">100.00%</div>
+        <div id="scoreBig">0</div>
+        <button id="pauseBtn" class="btn sm">❚❚ Pause</button>
+        <div id="touchHint">tap &amp; hold the lanes to play</div>
+      </div>
+      <div id="countdown"></div>
+      <div class="loadspin hidden" id="gameLoad"><div class="spinner"></div><div id="gameLoadTxt">Loading…</div></div>
+      <div id="pauseMenu" class="hidden">
+        <h2>PAUSED</h2>
+        <button class="btn primary" id="pResume">Resume</button>
+        <button class="btn" id="pRetry">Retry</button>
+        <button class="btn ghost" id="pQuit">Quit to menu</button>
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div class="screen hidden" id="screen-results">
+      <div class="resbox" id="resbox"></div>
+    </div>
+  </div>
+</div>
+
+<div id="dropHint" class="hidden">DROP .osz / .osk TO IMPORT</div>
+<input type="file" id="fileInput" accept=".osz,.osk,.zip" multiple style="display:none">
+<input type="file" id="skinInput" accept=".osk,.zip" style="display:none">
+
+<script>
+"use strict";
+/* ============================================================================
+   NEONTAP — a self-contained osu!mania / Quaver-style 4K+ rhythm game.
+   One file. Vanilla JS + Canvas + Web Audio. JSZip for .osz/.osk unzip.
+   Import: osu.direct (direct → CORS-proxy fallback) and local drag-drop.
+============================================================================ */
+
+/* ---------------- tiny DOM helpers ---------------- */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const el = (t, c, h) => { const e = document.createElement(t); if(c) e.className=c; if(h!=null) e.innerHTML=h; return e; };
+function toast(msg, ms=2600){
+  const t = el('div','toast',msg); document.body.appendChild(t);
+  setTimeout(()=>{ t.style.transition='.3s'; t.style.opacity='0'; setTimeout(()=>t.remove(),320); }, ms);
+}
+
+/* ---------------- settings (persisted best-effort) ---------------- */
+const DEFAULT_KEYS = {
+  4:['D','F','J','K'],
+  5:['D','F','Space','J','K'],
+  6:['S','D','F','J','K','L'],
+  7:['S','D','F','Space','J','K','L'],
+};
+const KEY_DISPLAY_TO_CODE = c => {
+  if(c===' '||c==='Space') return 'Space';
+  if(c===';') return 'Semicolon';
+  if(c.length===1 && /[a-z]/i.test(c)) return 'Key'+c.toUpperCase();
+  if(c.length===1 && /[0-9]/.test(c)) return 'Digit'+c;
+  return c;
+};
+const CODE_TO_DISPLAY = code => {
+  if(code==='Space') return '␣';
+  if(code==='Semicolon') return ';';
+  if(code.startsWith('Key')) return code.slice(3);
+  if(code.startsWith('Digit')) return code.slice(5);
+  return code;
+};
+const settings = {
+  speed: 20, offset: 0, scroll:'down', noFail:true, hitsound:true,
+  keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)),
+  skin: 'neon',
+};
+function loadSettings(){
+  try{ const s = JSON.parse(localStorage.getItem('neontap_settings')||'{}'); Object.assign(settings, s);
+    if(!settings.keys) settings.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS));
+  }catch(e){}
+}
+function saveSettings(){ try{ localStorage.setItem('neontap_settings', JSON.stringify(settings)); }catch(e){} }
+function codesFor(k){
+  const arr = settings.keys[k] || DEFAULT_KEYS[k] || DEFAULT_KEYS[4];
+  return arr.map(KEY_DISPLAY_TO_CODE);
+}
+
+/* ---------------- IndexedDB song cache ---------------- */
+const DB = (()=>{
+  let db=null;
+  function open(){
+    return new Promise((res)=>{
+      try{
+        const r = indexedDB.open('neontap', 1);
+        r.onupgradeneeded = e => { const d=e.target.result; if(!d.objectStoreNames.contains('maps')) d.createObjectStore('maps',{keyPath:'id'}); };
+        r.onsuccess = e => { db=e.target.result; res(db); };
+        r.onerror = () => res(null);
+      }catch(e){ res(null); }
+    });
+  }
+  async function put(rec){ await open(); if(!db) return false;
+    return new Promise(r=>{ try{ const tx=db.transaction('maps','readwrite'); tx.objectStore('maps').put(rec); tx.oncomplete=()=>r(true); tx.onerror=()=>r(false);}catch(e){r(false);} }); }
+  async function all(){ await open(); if(!db) return [];
+    return new Promise(r=>{ try{ const tx=db.transaction('maps','readonly'); const rq=tx.objectStore('maps').getAll(); rq.onsuccess=()=>r(rq.result||[]); rq.onerror=()=>r([]);}catch(e){r([]);} }); }
+  async function del(id){ await open(); if(!db) return;
+    return new Promise(r=>{ try{ const tx=db.transaction('maps','readwrite'); tx.objectStore('maps').delete(id); tx.oncomplete=()=>r(); tx.onerror=()=>r();}catch(e){r();} }); }
+  async function clear(){ await open(); if(!db) return;
+    return new Promise(r=>{ try{ const tx=db.transaction('maps','readwrite'); tx.objectStore('maps').clear(); tx.oncomplete=()=>r(); tx.onerror=()=>r();}catch(e){r();} }); }
+  return {put,all,del,clear};
+})();
+
+/* ============================================================================
+   .osu PARSER  (osu!mania-aware, with std/taiko/catch → 4K auto-convert)
+============================================================================ */
+function parseOsu(text){
+  const lines = text.split(/\r?\n/);
+  let section = '';
+  const map = { audio:'', previewTime:0, mode:0, title:'', artist:'', creator:'', version:'',
+                cs:4, od:8, hp:7, bg:'', hitObjects:[], timing:[] };
+  for(let raw of lines){
+    const line = raw.trim();
+    if(!line || line.startsWith('//')) continue;
+    const sec = line.match(/^\[(.+)\]$/);
+    if(sec){ section = sec[1]; continue; }
+    if(section==='General' || section==='Metadata' || section==='Difficulty'){
+      const i = line.indexOf(':'); if(i<0) continue;
+      const key = line.slice(0,i).trim(), val = line.slice(i+1).trim();
+      switch(key){
+        case 'AudioFilename': map.audio = val; break;
+        case 'PreviewTime': map.previewTime = parseInt(val)||0; break;
+        case 'Mode': map.mode = parseInt(val)||0; break;
+        case 'Title': if(!map.title) map.title=val; break;
+        case 'TitleUnicode': break;
+        case 'Artist': if(!map.artist) map.artist=val; break;
+        case 'Creator': map.creator=val; break;
+        case 'Version': map.version=val; break;
+        case 'CircleSize': map.cs=parseFloat(val); break;
+        case 'OverallDifficulty': map.od=parseFloat(val); break;
+        case 'HPDrainRate': map.hp=parseFloat(val); break;
+      }
+    } else if(section==='Events'){
+      // 0,0,"bg.jpg",0,0
+      const p = line.split(',');
+      if((p[0]==='0'||p[0]==='Background') && p[2]){ map.bg = p[2].replace(/^"|"$/g,''); }
+    } else if(section==='TimingPoints'){
+      const p = line.split(',');
+      if(p.length>=2){
+        const time=parseFloat(p[0]); const bl=parseFloat(p[1]);
+        const uninh = p.length>=7 ? (p[6]==='1') : (bl>0);
+        if(uninh && bl>0) map.timing.push({time, beat:bl, bpm:60000/bl});
+      }
+    } else if(section==='HitObjects'){
+      const p = line.split(',');
+      if(p.length<4) continue;
+      const x=parseInt(p[0]); const time=parseInt(p[2]); const type=parseInt(p[3]);
+      map.hitObjects.push({x, time, type, raw:p});
+    }
+  }
+  return map;
+}
+
+/* Build a column chart from a parsed .osu map. Returns {keyCount, notes:[{col,time,endTime?}], ...} */
+function buildChart(map){
+  let keyCount, notes=[];
+  if(map.mode===3){
+    keyCount = Math.max(1, Math.round(map.cs));
+    for(const o of map.hitObjects){
+      const col = Math.min(keyCount-1, Math.max(0, Math.floor(o.x * keyCount / 512)));
+      if(o.type & 128){ // mania hold
+        // objectParams index 5 begins with endTime:...
+        const extra = o.raw[5]||'';
+        const end = parseInt(extra.split(':')[0]) || o.time;
+        notes.push({col, time:o.time, endTime:end});
+      } else {
+        notes.push({col, time:o.time});
+      }
+    }
+  } else {
+    // auto-convert std/taiko/catch to 4K using x-position / alternating pattern
+    keyCount = 4;
+    const sorted = [...map.hitObjects].sort((a,b)=>a.time-b.time);
+    let last=-1;
+    for(const o of sorted){
+      let col;
+      if(map.mode===0){ col = Math.min(3, Math.max(0, Math.floor(o.x * 4 / 512))); }
+      else { col = (last+1+ (o.time%3)) % 4; } // spread for taiko/catch
+      if(col===last) col=(col+1)%4;
+      last=col;
+      notes.push({col, time:o.time});
+    }
+  }
+  notes.sort((a,b)=>a.time-b.time || a.col-b.col);
+  return { keyCount, notes, od:map.od, hp:map.hp, previewTime:map.previewTime, version:map.version };
+}
+
+/* ============================================================================
+   .osz LOADER  (JSZip → metadata + charts + audio blob + bg blob)
+============================================================================ */
+async function loadOsz(arrayBuffer, onProg){
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const osuFiles = [];
+  zip.forEach((path, f)=>{ if(/\.osu$/i.test(path) && !f.dir) osuFiles.push(f); });
+  if(!osuFiles.length) throw new Error('No .osu beatmaps found in this archive.');
+
+  const parsed = [];
+  for(const f of osuFiles){
+    try{ const txt = await f.async('string'); parsed.push(parseOsu(txt)); }catch(e){}
+  }
+  if(!parsed.length) throw new Error('Could not parse any beatmap in the archive.');
+
+  // Prefer mania diffs; else keep everything (converted).
+  const mania = parsed.filter(p=>p.mode===3);
+  const use = mania.length ? mania : parsed;
+
+  const first = use[0];
+  const title = first.title||'Unknown', artist = first.artist||'Unknown', creator=first.creator||'';
+
+  // audio file (shared) — resolve case-insensitively
+  const audioName = first.audio;
+  let audioBlob=null, audioType='audio/mpeg';
+  if(audioName){
+    const af = findFile(zip, audioName);
+    if(af){ audioBlob = await af.async('blob'); audioType = guessAudioType(audioName); }
+  }
+  // background from the first diff that has one
+  let bgBlob=null;
+  for(const p of use){ if(p.bg){ const bf=findFile(zip,p.bg); if(bf){ try{ bgBlob=await bf.async('blob'); }catch(e){} break; } } }
+
+  const charts = use.map(p=>({ chart: buildChart(p), audio: p.audio })).filter(c=>c.chart.notes.length>0);
+  if(!charts.length) throw new Error('No playable notes found.');
+
+  // dedupe charts by version+keyCount
+  charts.sort((a,b)=> a.chart.keyCount-b.chart.keyCount || a.chart.notes.length-b.chart.notes.length);
+
+  return {
+    id: 'local-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
+    title, artist, creator,
+    audioBlob, audioType, bgBlob,
+    charts: charts.map(c=>c.chart),
+  };
+}
+function findFile(zip, name){
+  // exact first
+  let f = zip.file(name); if(f) return f;
+  const low = name.toLowerCase().replace(/\\/g,'/');
+  let found=null;
+  zip.forEach((path,file)=>{ if(!found && !file.dir && path.toLowerCase().replace(/\\/g,'/')===low) found=file; });
+  if(found) return found;
+  // match by basename
+  const base = low.split('/').pop();
+  zip.forEach((path,file)=>{ if(!found && !file.dir && path.toLowerCase().split('/').pop()===base) found=file; });
+  return found;
+}
+function guessAudioType(n){ n=n.toLowerCase(); if(n.endsWith('.ogg'))return 'audio/ogg'; if(n.endsWith('.wav'))return 'audio/wav'; if(n.endsWith('.m4a'))return 'audio/mp4'; return 'audio/mpeg'; }
+
+/* ============================================================================
+   LIBRARY  (in-memory + IndexedDB)
+   record: {id,title,artist,creator, audioBlob,audioType, bgBlob, charts:[...]}
+============================================================================ */
+let library = [];
+async function addToLibrary(rec, persist=true){
+  library.unshift(rec);
+  refreshLibCount();
+  if(persist) await DB.put(rec);
+  renderLibrary();
+}
+function refreshLibCount(){ $('#libCount').textContent = library.length + (library.length===1?' map loaded':' maps loaded'); }
+async function restoreLibrary(){
+  const recs = await DB.all();
+  // newest first (by id timestamp if present)
+  recs.sort((a,b)=> (b.id>a.id?1:-1));
+  library = recs;
+  refreshLibCount(); renderLibrary();
+}
+
+/* ============================================================================
+   osu.direct SEARCH + DOWNLOAD  (direct → proxy fallback)
+============================================================================ */
+const PROXIES = [
+  u => u,                                                   // direct
+  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
+  u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+  u => 'https://thingproxy.freeboard.io/fetch/' + u,
+];
+async function fetchWithFallback(url, {binary=false, onNote}={}){
+  let lastErr=null;
+  for(let i=0;i<PROXIES.length;i++){
+    const target = PROXIES[i](url);
+    try{
+      if(onNote && i>0) onNote('direct blocked — retrying via proxy '+i+'…');
+      const res = await fetch(target, {method:'GET'});
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      return binary ? await res.arrayBuffer() : await res.text();
+    }catch(e){ lastErr=e; }
+  }
+  throw lastErr || new Error('All fetch routes failed');
+}
+
+async function searchOsuDirect(query, mode, status){
+  let url = 'https://osu.direct/api/v2/search?q=' + encodeURIComponent(query) + '&amount=40';
+  if(mode!=='') url += '&mode='+mode;
+  if(status) url += '&status='+status;
+  const txt = await fetchWithFallback(url, {onNote:m=>setSearchStatus(m)});
+  let data;
+  try{ data = JSON.parse(txt); }catch(e){ throw new Error('Bad response from mirror'); }
+  const arr = Array.isArray(data) ? data : (data.data||data.beatmapsets||data.results||[]);
+  return arr.map(normalizeSet).filter(Boolean);
+}
+function normalizeSet(s){
+  const setId = s.id ?? s.SetID ?? s.beatmapset_id ?? s.setId;
+  if(setId==null) return null;
+  const beatmaps = s.beatmaps || s.ChildrenBeatmaps || s.children || [];
+  const diffs = beatmaps.map(b=>({
+    id: b.id ?? b.BeatmapID ?? b.beatmap_id,
+    mode: b.mode_int!=null ? b.mode_int : (typeof b.mode==='string' ? ({osu:0,taiko:1,fruits:2,mania:3}[b.mode]??0) : (b.Mode??0)),
+    version: b.version || b.Version || b.DiffName || b.diff || 'diff',
+    stars: +(b.difficulty_rating ?? b.DifficultyRating ?? b.star ?? b.stars ?? 0),
+    cs: +(b.cs ?? b.CS ?? 4),
+  }));
+  return {
+    setId, title: s.title||s.Title||'Unknown', artist: s.artist||s.Artist||'Unknown',
+    creator: s.creator||s.Creator||s.Mapper||'',
+    cover: 'https://assets.ppy.sh/beatmaps/'+setId+'/covers/cover.jpg',
+    diffs,
+  };
+}
+async function downloadSet(setId, onProg){
+  // osu.direct download endpoint. noVideo keeps it small.
+  const url = 'https://osu.direct/api/d/'+setId+'?noVideo=1';
+  // fetch with progress when possible (direct only); fallback uses buffer
+  try{
+    const res = await fetch(url);
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const len = +(res.headers.get('content-length')||0);
+    if(res.body && res.body.getReader && len){
+      const reader = res.body.getReader(); const chunks=[]; let got=0;
+      while(true){ const {done,value}=await reader.read(); if(done) break; chunks.push(value); got+=value.length; onProg&&onProg(got/len); }
+      const buf = new Uint8Array(got); let off=0; for(const c of chunks){ buf.set(c,off); off+=c.length; }
+      return buf.buffer;
+    }
+    return await res.arrayBuffer();
+  }catch(e){
+    // proxy fallback (no progress)
+    onProg && onProg(-1);
+    return await fetchWithFallback(url, {binary:true});
+  }
+}
+
+/* ============================================================================
+   SCREEN ROUTER
+============================================================================ */
+const SCREENS = ['search','library','skins','settings','game','results'];
+function show(name){
+  SCREENS.forEach(s=> $('#screen-'+s).classList.toggle('hidden', s!==name));
+  $$('#nav .tab').forEach(t=> t.classList.toggle('active', t.dataset.s===name));
+}
+$$('#nav .tab').forEach(t=> t.onclick=()=>{ if(game.running) return; show(t.dataset.s); if(t.dataset.s==='library') renderLibrary(); if(t.dataset.s==='skins') renderSkins(); });
+
+/* ============================================================================
+   SEARCH UI
+============================================================================ */
+let curMode='3', curStatus='ranked';
+$('#modeChips').onclick = e=>{
+  const c=e.target.closest('.chip'); if(!c) return;
+  if(c.dataset.mode!==undefined){ $$('#modeChips .chip[data-mode]').forEach(x=>x.classList.remove('on')); c.classList.add('on'); curMode=c.dataset.mode; }
+  if(c.dataset.status!==undefined){ $$('#modeChips .chip[data-status]').forEach(x=>x.classList.remove('on')); c.classList.add('on'); curStatus=c.dataset.status; }
+};
+$$('#modeChips .chip[data-status]')[0].classList.add('on');
+function setSearchStatus(m){ $('#searchStatus').textContent=m; }
+$('#searchGo').onclick = doSearch;
+$('#searchInput').addEventListener('keydown', e=>{ if(e.key==='Enter') doSearch(); });
+
+async function doSearch(){
+  const q = $('#searchInput').value.trim();
+  if(!q){ toast('Type something to search'); return; }
+  const box = $('#searchResults'); box.innerHTML=''; setSearchStatus('Searching osu.direct…');
+  try{
+    const sets = await searchOsuDirect(q, curMode, curStatus);
+    if(!sets.length){ setSearchStatus(''); box.innerHTML='<div class="empty"><div class="big">🫥</div><div>No results. Try a broader query or “any status”.</div></div>'; return; }
+    setSearchStatus(sets.length+' beatmapsets found');
+    for(const s of sets) box.appendChild(renderSetCard(s));
+  }catch(e){
+    setSearchStatus('');
+    box.innerHTML = '<div class="empty"><div class="big">⚠️</div><div>Couldn\'t reach the mirror from this page.<br>'+
+      'This is usually a cross-origin (CORS) block in the preview. Open the artifact in its own tab, or '+
+      '<b>drag an .osz file</b> onto the window to import locally.<br><span class="mini">'+(e.message||e)+'</span></div></div>';
+  }
+}
+function renderSetCard(s){
+  const card = el('div','card');
+  const img = el('img','cover'); img.src=s.cover; img.onerror=()=>{img.style.visibility='hidden';};
+  const mania = s.diffs.filter(d=>d.mode===3);
+  const showDiffs = (mania.length?mania:s.diffs).slice(0,6);
+  const diffHtml = showDiffs.map(d=>`<span class="dbadge">${d.mode===3?Math.round(d.cs)+'K ':''}${escapeHtml(d.version)}</span>`).join('');
+  const meta = el('div','meta',
+    `<div class="t">${escapeHtml(s.title)}</div>
+     <div class="a">${escapeHtml(s.artist)}</div>
+     <div class="c">mapped by ${escapeHtml(s.creator||'?')} · set #${s.setId}</div>
+     <div class="diffs">${diffHtml||'<span class="mini">no listed diffs</span>'}</div>
+     <div class="prog hidden"><i></i></div>`);
+  const actions = el('div','actions');
+  const btn = el('button','btn sm primary','Import');
+  actions.appendChild(btn);
+  card.appendChild(img); card.appendChild(meta); card.appendChild(actions);
+  btn.onclick = async ()=>{
+    btn.disabled=true; btn.textContent='…';
+    const prog = meta.querySelector('.prog'); const bar=prog.querySelector('i'); prog.classList.remove('hidden');
+    try{
+      const buf = await downloadSet(s.setId, p=>{ bar.style.width = (p<0?60:Math.round(p*100))+'%'; });
+      bar.style.width='100%';
+      btn.textContent='Unpacking';
+      const rec = await loadOsz(buf);
+      rec.title=s.title||rec.title; rec.artist=s.artist||rec.artist; rec.creator=s.creator||rec.creator;
+      await addToLibrary(rec);
+      btn.textContent='✓ Added'; btn.classList.remove('primary');
+      toast('Imported “'+rec.title+'” — '+rec.charts.length+' difficulty'+(rec.charts.length>1?'ies':'y'));
+      setTimeout(()=>{ prog.classList.add('hidden'); btn.disabled=false; btn.textContent='Import'; btn.classList.add('primary'); }, 1800);
+    }catch(e){
+      btn.textContent='Failed'; toast('Import failed: '+(e.message||e), 4000);
+      setTimeout(()=>{ btn.disabled=false; btn.textContent='Import'; prog.classList.add('hidden'); }, 2000);
+    }
+  };
+  // whole-card click → open difficulty picker if already fetchable? keep simple: import button only.
+  return card;
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ============================================================================
+   LIBRARY UI + difficulty picker
+============================================================================ */
+function renderLibrary(){
+  const box = $('#libList');
+  if(!library.length){ box.innerHTML='<div class="empty"><div class="big">🎵</div><div>No maps yet. Search for songs or drop an <b>.osz</b> file anywhere.</div></div>'; return; }
+  box.innerHTML='';
+  for(const rec of library){
+    const card = el('div','card');
+    const img = el('img','cover');
+    if(rec.bgBlob){ img.src = URL.createObjectURL(rec.bgBlob); } else { img.style.background='linear-gradient(135deg,#1b2142,#0f1120)'; }
+    const kcs = [...new Set(rec.charts.map(c=>c.keyCount))].sort((a,b)=>a-b).map(k=>`<span class="dbadge">${k}K</span>`).join('');
+    const meta = el('div','meta',
+      `<div class="t">${escapeHtml(rec.title)}</div>
+       <div class="a">${escapeHtml(rec.artist)}</div>
+       <div class="c">${escapeHtml(rec.creator||'')} · ${rec.charts.length} diff${rec.charts.length>1?'s':''}</div>
+       <div class="diffs">${kcs}</div>`);
+    const actions=el('div','actions');
+    const play=el('button','btn sm primary','Play'); const del=el('button','btn sm ghost','✕');
+    actions.appendChild(play); actions.appendChild(del);
+    card.appendChild(img); card.appendChild(meta); card.appendChild(actions);
+    play.onclick=()=>openDiffPicker(rec);
+    del.onclick=async()=>{ library=library.filter(r=>r!==rec); await DB.del(rec.id); refreshLibCount(); renderLibrary(); };
+    box.appendChild(card);
+  }
+}
+$('#clearLib').onclick=async()=>{ if(!library.length) return; if(!confirm('Remove all imported maps?')) return; await DB.clear(); library=[]; refreshLibCount(); renderLibrary(); };
+
+function openDiffPicker(rec){
+  const modal = el('div','modal');
+  const box = el('div','box');
+  const hd = el('div','hd');
+  const img = el('img'); if(rec.bgBlob) img.src=URL.createObjectURL(rec.bgBlob);
+  hd.appendChild(img);
+  hd.appendChild(el('div',null,`<div style="font-weight:800;font-size:18px">${escapeHtml(rec.title)}</div><div style="color:var(--dim);font-size:13px">${escapeHtml(rec.artist)} · ${escapeHtml(rec.creator||'')}</div>`));
+  const bd = el('div','bd');
+  const sorted=[...rec.charts].sort((a,b)=> a.keyCount-b.keyCount || (a.od-b.od));
+  for(const ch of sorted){
+    const r=el('div','diffrow');
+    r.appendChild(el('div','kc',ch.keyCount+'K'));
+    r.appendChild(el('div','dv',`<div class="nm">${escapeHtml(ch.version||'')}</div><div class="st">${ch.notes.length} notes · OD ${ch.od}</div>`));
+    const b=el('button','btn sm primary','Play');
+    r.appendChild(b);
+    b.onclick=()=>{ modal.remove(); startGame(rec, ch); };
+    bd.appendChild(r);
+  }
+  const ft=el('div','ft'); const close=el('button','btn ghost','Close'); close.onclick=()=>modal.remove(); ft.appendChild(close);
+  box.appendChild(hd); box.appendChild(bd); box.appendChild(ft); modal.appendChild(box); document.body.appendChild(modal);
+  modal.onclick=e=>{ if(e.target===modal) modal.remove(); };
+}
+
+/* ============================================================================
+   SKINS
+============================================================================ */
+const BUILTIN_SKINS = {
+  neon:   { name:'Neon Tap', lane:'#0b0d18', colA:'#39c2ff', colB:'#b06bff', rc:'#39c2ff', hit:'#8be9ff', bodyA:'#1d5f8a', bodyB:'#4a3a7a' },
+  sunset: { name:'Sunset',   lane:'#120a12', colA:'#ff914d', colB:'#ff4fa3', rc:'#ffd24a', hit:'#ffd24a', bodyA:'#6e3a24', bodyB:'#6e2449' },
+  mono:   { name:'Mono',     lane:'#0c0c0c', colA:'#f2f2f2', colB:'#9aa0b5', rc:'#ffffff', hit:'#ffffff', bodyA:'#444', bodyB:'#333' },
+  circle: { name:'Circle Green', lane:'#07140d', colA:'#54f0b8', colB:'#2bd4ff', rc:'#54f0b8', hit:'#aaffe0', bodyA:'#1d6e55', bodyB:'#1d5f7a' },
+};
+let importedSkins = {}; // name -> {name, images:{noteN,holdN,keyN}...}  (object URLs)
+const SKIN_CATALOG = [
+  {name:'UwUpanA', by:'KotoriPana', note:'popular clean all-mode skin', url:'https://github.com/KotoriPana/UwUpanA'},
+  {name:'Egokara / OverNight', by:'kleqing', note:'polished UI + SFX', url:'https://github.com/kleqing/Egokara'},
+  {name:'FNF (mania)', by:'Osumatic', note:'Friday Night Funkin style', url:'https://github.com/Osumatic/FNF'},
+  {name:'skinhub archive', by:'ryancranie', note:'huge community skin archive', url:'https://github.com/ryancranie/skinhub'},
+];
+function renderSkins(){
+  const g = $('#skinGrid'); g.innerHTML='';
+  const all = {...BUILTIN_SKINS, ...importedSkins};
+  for(const [key,sk] of Object.entries(all)){
+    const c = el('div','skincard'+(settings.skin===key?' active':''));
+    const prev = el('div','skinprev');
+    for(let i=0;i<4;i++){ const ln=el('div','ln'); ln.style.background = i%2 ? (sk.colB||'#b06bff') : (sk.colA||'#39c2ff'); prev.appendChild(ln); }
+    const rc=el('div','rc'); rc.style.background=sk.rc||'#fff'; prev.appendChild(rc);
+    c.appendChild(prev);
+    c.appendChild(el('div','nm',`<span>${escapeHtml(sk.name||key)}</span>${settings.skin===key?'<span class="mini">active</span>':'<button class="btn sm">Use</button>'}`));
+    const btn = c.querySelector('button');
+    if(btn) btn.onclick=()=>{ settings.skin=key; saveSettings(); renderSkins(); toast('Skin: '+(sk.name||key)); };
+    g.appendChild(c);
+  }
+  // catalog
+  g.appendChild(el('div',null,'<div class="section-title" style="margin:8px 0 2px;grid-column:1/-1">Community catalog (open → download .osk → import)</div>'));
+  for(const cat of SKIN_CATALOG){
+    const c=el('div','skincard');
+    c.appendChild(el('div','skinprev','<div style="color:var(--dim2);font-size:34px;align-self:center;position:absolute;top:30px;width:100%;text-align:center">🎨</div>'));
+    c.appendChild(el('div','nm',`<span>${escapeHtml(cat.name)}</span>`));
+    c.appendChild(el('div',null,`<div style="padding:0 13px 12px;font-size:11px;color:var(--dim)">by ${escapeHtml(cat.by)} — ${escapeHtml(cat.note)}<br><a href="${cat.url}" target="_blank" rel="noopener">open page ↗</a></div>`));
+    g.appendChild(c);
+  }
+}
+function currentSkin(){ return ({...BUILTIN_SKINS,...importedSkins})[settings.skin] || BUILTIN_SKINS.neon; }
+
+/* import .osk (zip of images + skin.ini) — pull mania note/key images */
+async function loadOsk(arrayBuffer, nameHint){
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  let ini=''; const iniF=findFile(zip,'skin.ini'); if(iniF){ try{ ini=await iniF.async('string'); }catch(e){} }
+  const nameMatch = ini.match(/Name:\s*(.+)/i); const skinName = (nameMatch?nameMatch[1].trim():null) || nameHint || 'Imported skin';
+  // collect mania note/hold/key images (0-indexed columns)
+  const images={}; const grab=async(base,key)=>{
+    for(const ext of ['@2x.png','.png']){ const f=findFile(zip, base+ext); if(f){ try{ const b=await f.async('blob'); images[key]=URL.createObjectURL(b); return; }catch(e){} } }
+  };
+  for(let i=0;i<10;i++){ await grab('mania-note'+(i+1),'note'+i); await grab('mania-note'+(i+1)+'H','hold'+i); await grab('mania-key'+(i+1),'key'+i); }
+  const key = 'osk-'+skinName.replace(/\W+/g,'').toLowerCase().slice(0,16)+'-'+Math.random().toString(36).slice(2,5);
+  importedSkins[key]={ name:skinName, lane:'#0a0a12', colA:'#39c2ff', colB:'#b06bff', rc:'#fff', hit:'#fff', bodyA:'#2a3160', bodyB:'#3a2a60', images };
+  settings.skin=key; saveSettings();
+  return skinName;
+}
+
+/* ============================================================================
+   SETTINGS UI
+============================================================================ */
+function initSettingsUI(){
+  $('#setSpeed').value=settings.speed; $('#setSpeedV').textContent=settings.speed;
+  $('#setOffset').value=settings.offset; $('#setOffsetV').textContent=settings.offset+'ms';
+  $('#setScroll').value=settings.scroll;
+  $('#setNoFail').checked=settings.noFail; $('#setHitsound').checked=settings.hitsound;
+  $('#setSpeed').oninput=e=>{ settings.speed=+e.target.value; $('#setSpeedV').textContent=settings.speed; saveSettings(); };
+  $('#setOffset').oninput=e=>{ settings.offset=+e.target.value; $('#setOffsetV').textContent=settings.offset+'ms'; saveSettings(); };
+  $('#setScroll').onchange=e=>{ settings.scroll=e.target.value; saveSettings(); };
+  $('#setNoFail').onchange=e=>{ settings.noFail=e.target.checked; saveSettings(); };
+  $('#setHitsound').onchange=e=>{ settings.hitsound=e.target.checked; saveSettings(); };
+  renderKeybinds();
+}
+let bindTarget=null;
+function renderKeybinds(){
+  const area=$('#keybindArea'); area.innerHTML='';
+  for(const k of [4,5,6,7]){
+    const row=el('div',null,`<div style="font-size:11px;color:var(--dim);margin:8px 0 5px">${k}K</div>`);
+    const kb=el('div','keybinds');
+    const codes = codesFor(k);
+    codes.forEach((code,idx)=>{
+      const slot=el('div','keyslot',CODE_TO_DISPLAY(code));
+      slot.onclick=()=>{
+        $$('.keyslot.bind').forEach(s=>s.classList.remove('bind'));
+        slot.classList.add('bind'); bindTarget={k,idx,slot};
+      };
+      kb.appendChild(slot);
+    });
+    row.appendChild(kb); area.appendChild(row);
+  }
+}
+window.addEventListener('keydown', e=>{
+  if(bindTarget){
+    e.preventDefault();
+    const code=e.code;
+    if(!settings.keys[bindTarget.k]) settings.keys[bindTarget.k]=[...DEFAULT_KEYS[bindTarget.k]];
+    settings.keys[bindTarget.k][bindTarget.idx]=CODE_TO_DISPLAY(code).replace('␣','Space').replace(';',';');
+    // store as display; codesFor converts back. Normalize common:
+    settings.keys[bindTarget.k][bindTarget.idx]= code==='Space'?'Space': code.startsWith('Key')?code.slice(3): code.startsWith('Digit')?code.slice(5): code==='Semicolon'?';':code;
+    saveSettings(); bindTarget.slot.classList.remove('bind'); bindTarget=null; renderKeybinds();
+  }
+}, true);
+
+/* ============================================================================
+   AUDIO ENGINE
+============================================================================ */
+let audioCtx=null;
+function ensureCtx(){ if(!audioCtx){ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); } if(audioCtx.state==='suspended') audioCtx.resume(); return audioCtx; }
+function playHitSound(){
+  if(!settings.hitsound||!audioCtx) return;
+  const t=audioCtx.currentTime;
+  const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+  o.type='triangle'; o.frequency.setValueAtTime(880,t);
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.08,t+0.002); g.gain.exponentialRampToValueAtTime(0.0001,t+0.055);
+  o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t+0.06);
+}
+
+/* ============================================================================
+   GAMEPLAY ENGINE
+============================================================================ */
+const canvas=$('#gcanvas'); const ctx=canvas.getContext('2d');
+const LANE_W=74, PAD=4, RECEPTOR_FROM_EDGE=130, NOTE_H=26;
+const JUDGE_NAMES=['Marvelous','Perfect','Great','Good','Okay','Miss'];
+const JUDGE_COL=['--marv','--perf','--great','--goodj','--okay','--miss'];
+const JUDGE_WEIGHT=[300,300,200,100,50,0];
+
+const game={
+  running:false, paused:false, rec:null, chart:null, keyCount:4, codes:[],
+  audioBuffer:null, source:null, startAt:0, leadIn:1.6, songLenMs:0,
+  notes:[], // runtime copies
+  windows:[], pxPerMs:1,
+  judge:[0,0,0,0,0,0], combo:0, maxCombo:0, score:0, totalHits:0, accSum:0, accMax:0,
+  hp:1, dead:false,
+  bgImg:null, flashes:[], hits:[], judgeDisp:{name:'',t:0,ci:0},
+  heldDown:[], activeHold:[], raf:0, pauseOffsetMs:0,
+};
+
+function computeWindows(od){
+  // osu!mania style windows (ms)
+  return [ 16.5, 64-3*od, 97-3*od, 127-3*od, 151-3*od, 188-3*od ].map(x=>Math.max(x,10));
+}
+
+async function startGame(rec, chart){
+  show('game');
+  $('#pauseMenu').classList.add('hidden');
+  const load=$('#gameLoad'); load.classList.remove('hidden'); $('#gameLoadTxt').textContent='Decoding audio…';
+  game.running=true; game.rec=rec; game.chart=chart; game.keyCount=chart.keyCount;
+  game.codes=codesFor(chart.keyCount);
+  if(game.codes.length!==chart.keyCount){ // fallback generic layout
+    game.codes = (DEFAULT_KEYS[chart.keyCount]||[...Array(chart.keyCount)].map((_,i)=>'Key'+String.fromCharCode(65+i))).map(KEY_DISPLAY_TO_CODE);
+  }
+  game.windows=computeWindows(chart.od||8);
+  game.judge=[0,0,0,0,0,0]; game.combo=0; game.maxCombo=0; game.score=0;
+  game.totalHits=0; game.accSum=0; game.accMax=0; game.hp=1; game.dead=false;
+  game.flashes=[]; game.hits=[]; game.heldDown=new Array(chart.keyCount).fill(false);
+  game.activeHold=new Array(chart.keyCount).fill(null);
+  game.judgeDisp={name:'',t:0,ci:0};
+
+  // runtime notes (clone + flags)
+  game.notes = chart.notes.map(n=>({col:n.col, time:n.time, endTime:n.endTime, isHold:n.endTime!=null && n.endTime>n.time,
+    hitHead:false, headScored:false, tailScored:false, holding:false, dead:false}));
+  game.songLenMs = Math.max(...game.notes.map(n=>n.endTime||n.time)) + 2000;
+
+  // background
+  game.bgImg=null;
+  if(rec.bgBlob){ try{ const im=new Image(); im.src=URL.createObjectURL(rec.bgBlob); await im.decode().catch(()=>{}); game.bgImg=im; }catch(e){} }
+
+  // audio
+  ensureCtx();
+  try{
+    if(rec.audioBlob){
+      const ab = await rec.audioBlob.arrayBuffer();
+      game.audioBuffer = await audioCtx.decodeAudioData(ab.slice(0));
+    } else { game.audioBuffer=null; }
+  }catch(e){ game.audioBuffer=null; toast('Audio could not be decoded — playing silent chart'); }
+
+  load.classList.add('hidden');
+  resizeCanvas();
+  $('#songTag').innerHTML = `<b>${escapeHtml(rec.title)}</b>${escapeHtml(rec.artist)} · ${chart.keyCount}K ${escapeHtml(chart.version||'')}`;
+
+  // countdown + start
+  startAudioAndClock();
+  cancelAnimationFrame(game.raf);
+  loop();
+}
+
+function startAudioAndClock(){
+  const ctxA=ensureCtx();
+  game.startAt = ctxA.currentTime + game.leadIn;
+  if(game.audioBuffer){
+    game.source = ctxA.createBufferSource();
+    game.source.buffer=game.audioBuffer;
+    const g=ctxA.createGain(); g.gain.value=0.85;
+    game.source.connect(g); g.connect(ctxA.destination);
+    game.source.start(game.startAt);
+    game.source.onended=()=>{};
+  }
+  doCountdown();
+}
+function doCountdown(){
+  const cd=$('#countdown'); let n=Math.ceil(game.leadIn);
+  const tick=()=>{
+    if(!game.running) return;
+    if(n>0){ cd.textContent=n; cd.style.opacity='1'; cd.style.transform='scale(1.2)';
+      setTimeout(()=>{ cd.style.transition='.4s'; cd.style.opacity='0'; cd.style.transform='scale(.8)'; },120);
+      n--; setTimeout(()=>{ cd.style.transition='none'; tick(); },1000);
+    } else { cd.textContent=''; cd.style.opacity='0'; }
+  };
+  tick();
+}
+
+function songTimeMs(){ return (audioCtx.currentTime - game.startAt)*1000 + settings.offset; }
+
+function resizeCanvas(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=window.innerWidth, h=window.innerHeight-0;
+  canvas.width=w*dpr; canvas.height=h*dpr; canvas.style.width=w+'px'; canvas.style.height=h+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  game.viewW=w; game.viewH=h;
+  const fieldW=game.keyCount*LANE_W;
+  game.fieldX=(w-fieldW)/2;
+  game.fieldW=fieldW;
+  game.receptorY = settings.scroll==='down' ? h-RECEPTOR_FROM_EDGE : RECEPTOR_FROM_EDGE;
+  // px per ms from speed: higher speed = faster. map speed 8..40 to travel time.
+  const travelMs = 1800 - (settings.speed-8)*38; // speed40 ≈ 584ms to cross
+  game.travelDist = settings.scroll==='down' ? game.receptorY : (h-game.receptorY);
+  game.pxPerMs = game.travelDist / travelMs;
+}
+window.addEventListener('resize', ()=>{ if(game.running) resizeCanvas(); });
+
+/* ---- input ---- */
+function colForCode(code){ return game.codes.indexOf(code); }
+window.addEventListener('keydown', e=>{
+  if(!game.running||game.paused||bindTarget) return;
+  if(e.code==='Escape'){ pauseGame(); return; }
+  if(e.repeat) return;
+  const col=colForCode(e.code); if(col<0) return;
+  e.preventDefault();
+  game.heldDown[col]=true;
+  game.flashes.push({col, t:performance.now(), type:'press'});
+  handlePress(col);
+});
+window.addEventListener('keyup', e=>{
+  if(!game.running) return;
+  const col=colForCode(e.code); if(col<0) return;
+  game.heldDown[col]=false;
+  handleRelease(col);
+});
+
+/* ---- touch / pointer input (tap-hold lanes; multi-touch) ---- */
+const pointerCol={};
+function colForX(x){ if(x<game.fieldX||x>game.fieldX+game.fieldW) return -1; return Math.floor((x-game.fieldX)/LANE_W); }
+function touchDown(e){
+  if(!game.running||game.paused) return;
+  const col=colForX(e.clientX); if(col<0||col>=game.keyCount) return;
+  e.preventDefault();
+  pointerCol[e.pointerId]=col;
+  const others=Object.entries(pointerCol).filter(([id])=>+id!==e.pointerId).map(([,c])=>c);
+  if(!game.heldDown[col]){ game.heldDown[col]=true; game.flashes.push({col,t:performance.now(),type:'press'}); handlePress(col); }
+}
+function touchUp(e){
+  const col=pointerCol[e.pointerId]; if(col==null) return;
+  delete pointerCol[e.pointerId];
+  if(!Object.values(pointerCol).includes(col)){ game.heldDown[col]=false; handleRelease(col); }
+}
+canvas.addEventListener('pointerdown', touchDown);
+canvas.addEventListener('pointerup', touchUp);
+canvas.addEventListener('pointercancel', touchUp);
+canvas.addEventListener('pointerleave', touchUp);
+$('#pauseBtn').addEventListener('click', ()=>{ if(game.running && !game.paused) pauseGame(); });
+
+function handlePress(col){
+  const now=songTimeMs();
+  const miss=game.windows[5];
+  let best=null, bestDelta=1e9;
+  for(const n of game.notes){
+    if(n.col!==col||n.dead||n.headScored) continue;
+    const d=n.time-now;
+    if(Math.abs(d)<=miss && Math.abs(d)<Math.abs(bestDelta)){ best=n; bestDelta=d; }
+    if(n.time-now>miss) break; // notes sorted by time
+  }
+  if(!best) return;
+  const ji=judgeIndex(Math.abs(bestDelta));
+  best.headScored=true; best.hitHead=true;
+  applyJudge(ji, col);
+  if(best.isHold && ji<5){ best.holding=true; game.activeHold[col]=best; }
+  else if(best.isHold && ji===5){ best.dead=true; }
+  if(ji<5) playHitSound();
+}
+function handleRelease(col){
+  const hold=game.activeHold[col];
+  if(!hold) return;
+  const now=songTimeMs();
+  const d=Math.abs(hold.endTime-now);
+  const miss=game.windows[5];
+  game.activeHold[col]=null; hold.holding=false;
+  if(d<=miss){ applyJudge(judgeIndex(d), col); }
+  else if(now < hold.endTime){ applyJudge(4, col); } // released early → okay-ish penalty
+  else { applyJudge(5, col); }
+  hold.tailScored=true; hold.dead=true;
+}
+function judgeIndex(absDelta){
+  for(let i=0;i<game.windows.length;i++){ if(absDelta<=game.windows[i]) return i; }
+  return 5;
+}
+function applyJudge(ji, col){
+  game.judge[ji]++;
+  game.totalHits++;
+  game.accSum+=JUDGE_WEIGHT[ji]; game.accMax+=300;
+  if(ji===5){ game.combo=0; }
+  else { game.combo++; game.maxCombo=Math.max(game.maxCombo,game.combo); }
+  // score: base * accuracy weight, combo scaled
+  game.score += Math.round(JUDGE_WEIGHT[ji] * (1 + Math.min(game.combo,1000)*0.02));
+  // hp
+  if(ji===5) game.hp=Math.max(0, game.hp-0.035);
+  else if(ji===4) game.hp=Math.max(0, game.hp-0.005);
+  else game.hp=Math.min(1, game.hp+0.012);
+  if(game.hp<=0 && !settings.noFail && !game.dead){ game.dead=true; setTimeout(()=>finishGame(true), 400); }
+  // visuals
+  game.judgeDisp={name:JUDGE_NAMES[ji], t:performance.now(), ci:ji};
+  if(ji<5){ game.flashes.push({col, t:performance.now(), type:'hit', ci:ji}); }
+  updateHud();
+}
+function accuracy(){ return game.accMax? (game.accSum/game.accMax*100):100; }
+function updateHud(){
+  $('#accBig').textContent=accuracy().toFixed(2)+'%';
+  $('#scoreBig').textContent=game.score.toLocaleString();
+}
+
+/* ---- main loop ---- */
+function loop(){
+  if(!game.running) return;
+  game.raf=requestAnimationFrame(loop);
+  if(game.paused) return;
+  const now=songTimeMs();
+
+  // auto-miss notes past window
+  const miss=game.windows[5];
+  for(const n of game.notes){
+    if(n.dead) continue;
+    if(!n.headScored && n.time < now-miss){ n.headScored=true; n.dead=!n.isHold?true:n.dead; applyJudge(5,n.col); if(n.isHold) n.dead=true; }
+    // hold tail auto-complete if still holding correctly
+    if(n.isHold && n.holding && n.endTime < now-miss){ // held past window end
+      const ah=game.activeHold[n.col]; if(ah===n){ game.activeHold[n.col]=null; }
+      n.holding=false; n.tailScored=true; n.dead=true; applyJudge( game.heldDown[n.col]?1:3, n.col);
+    }
+  }
+
+  render(now);
+
+  // end condition
+  if(now > game.songLenMs){ finishGame(false); }
+}
+
+function render(now){
+  const w=game.viewW,h=game.viewH, fx=game.fieldX, fw=game.fieldW, ry=game.receptorY;
+  const skin=currentSkin();
+  const down = settings.scroll==='down';
+
+  // bg
+  ctx.clearRect(0,0,w,h);
+  if(game.bgImg){ ctx.globalAlpha=0.18; drawCover(game.bgImg,0,0,w,h); ctx.globalAlpha=1; }
+  // vignette
+  ctx.fillStyle='rgba(5,6,12,0.55)'; ctx.fillRect(0,0,w,h);
+
+  // field bg
+  ctx.fillStyle=skin.lane||'#0b0d18';
+  ctx.fillRect(fx,0,fw,h);
+  // lane separators
+  ctx.strokeStyle='rgba(255,255,255,0.05)'; ctx.lineWidth=1;
+  for(let i=0;i<=game.keyCount;i++){ const x=fx+i*LANE_W; ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+  // field edges glow
+  ctx.strokeStyle='rgba(120,140,255,0.25)'; ctx.lineWidth=2;
+  ctx.strokeRect(fx,0,fw,h);
+
+  // receptors
+  for(let c=0;c<game.keyCount;c++){
+    const x=fx+c*LANE_W+PAD, bw=LANE_W-PAD*2;
+    const col = laneColor(skin,c);
+    // key press glow
+    if(game.heldDown[c]){
+      ctx.fillStyle=hexA(col,0.18);
+      ctx.fillRect(fx+c*LANE_W, 0, LANE_W, h);
+    }
+    // receptor bar
+    ctx.strokeStyle=skin.rc||'#fff'; ctx.lineWidth=game.heldDown[c]?4:2;
+    ctx.beginPath(); ctx.moveTo(fx+c*LANE_W+2, ry); ctx.lineTo(fx+c*LANE_W+LANE_W-2, ry); ctx.stroke();
+    // receptor cap
+    ctx.fillStyle=game.heldDown[c]?hexA(col,0.9):hexA(col,0.35);
+    roundRect(x, ry-6, bw, 12, 5); ctx.fill();
+  }
+
+  // notes
+  for(const n of game.notes){
+    if(n.dead && !(n.isHold && n.holding)) continue;
+    if(n.headScored && !n.isHold) continue;
+    const col=laneColor(skin,n.col);
+    const x=fx+n.col*LANE_W+PAD, bw=LANE_W-PAD*2;
+    const yHead = down ? ry - (n.time-now)*game.pxPerMs : ry + (n.time-now)*game.pxPerMs;
+    if(n.isHold){
+      const yTail = down ? ry - (n.endTime-now)*game.pxPerMs : ry + (n.endTime-now)*game.pxPerMs;
+      const top=Math.min(yHead,yTail), bot=Math.max(yHead,yTail);
+      // clamp head at receptor while holding
+      let bodyTop=top, bodyBot=bot;
+      if(n.holding){ if(down) bodyBot=Math.min(bodyBot,ry); else bodyTop=Math.max(bodyTop,ry); }
+      // body
+      const bodyColor = n.col%2 ? (skin.bodyB||'#4a3a7a') : (skin.bodyA||'#1d5f8a');
+      ctx.fillStyle=hexA(bodyColor,0.92);
+      roundRect(x+4, Math.min(bodyTop,bodyBot), bw-8, Math.abs(bodyBot-bodyTop), 6); ctx.fill();
+      // head
+      if(!n.headScored || n.holding){ drawNote(skin,n.col,x,down?yHead:yHead,bw,col); }
+      // tail cap
+      ctx.fillStyle=hexA(col,0.8); roundRect(x, yTail-NOTE_H/2, bw, NOTE_H, 7); ctx.fill();
+    } else {
+      // cull offscreen
+      if(yHead < -NOTE_H || yHead > h+NOTE_H) continue;
+      drawNote(skin,n.col,x,yHead,bw,col);
+    }
+  }
+
+  // hit flashes / explosions
+  const tnow=performance.now();
+  game.flashes=game.flashes.filter(f=>tnow-f.t<260);
+  for(const f of game.flashes){
+    const age=(tnow-f.t)/260; const x=fx+f.col*LANE_W;
+    if(f.type==='hit'){
+      ctx.globalAlpha=(1-age)*0.9;
+      const col=getComputedStyle(document.documentElement).getPropertyValue(JUDGE_COL[f.ci||0]).trim()||'#fff';
+      ctx.fillStyle=col;
+      const r=(0.3+age*0.9)*LANE_W/1.6;
+      ctx.beginPath(); ctx.arc(x+LANE_W/2, ry, r, 0, Math.PI*2); ctx.fill();
+      ctx.globalAlpha=1;
+    }
+  }
+
+  // judgement text
+  if(game.judgeDisp.name && tnow-game.judgeDisp.t<520){
+    const age=(tnow-game.judgeDisp.t)/520;
+    const col=getComputedStyle(document.documentElement).getPropertyValue(JUDGE_COL[game.judgeDisp.ci]).trim()||'#fff';
+    ctx.save();
+    ctx.globalAlpha=1-age;
+    ctx.fillStyle=col; ctx.font='800 '+(30- age*4)+'px '+getFont();
+    ctx.textAlign='center';
+    ctx.fillText(game.judgeDisp.name.toUpperCase(), fx+fw/2, ry-90 - age*10);
+    ctx.restore();
+  }
+  // combo
+  if(game.combo>1){
+    ctx.save(); ctx.fillStyle='#fff'; ctx.textAlign='center';
+    ctx.font='900 '+Math.min(54,30+game.combo*0.2)+'px '+getFont();
+    ctx.globalAlpha=0.95; ctx.fillText(game.combo, fx+fw/2, ry-150); ctx.restore();
+  }
+
+  // HP bar (left)
+  ctx.fillStyle='rgba(255,255,255,0.08)'; roundRect(fx-18,60,8,h-220,4); ctx.fill();
+  const hpH=(h-220)*game.hp;
+  ctx.fillStyle=game.hp<0.25?'#ff5b6e':'#54f0b8'; roundRect(fx-18,60+(h-220-hpH),8,hpH,4); ctx.fill();
+
+  // progress bar
+  $('#progbar').style.width = Math.max(0,Math.min(100, now/game.songLenMs*100))+'%';
+}
+
+function drawNote(skin,col,x,y,bw,color){
+  const img = skin.images && skin.images['note'+col];
+  if(img){ const el2=noteImg(img); if(el2&&el2.complete&&el2.naturalWidth){ ctx.drawImage(el2, x, y-NOTE_H/2, bw, NOTE_H); return; } }
+  // glossy neon note
+  const g=ctx.createLinearGradient(0,y-NOTE_H/2,0,y+NOTE_H/2);
+  g.addColorStop(0,hexA(color,1)); g.addColorStop(1,hexA(color,0.55));
+  ctx.fillStyle=g; roundRect(x,y-NOTE_H/2,bw,NOTE_H,8); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.35)'; roundRect(x+3,y-NOTE_H/2+3,bw-6,6,3); ctx.fill();
+}
+const _noteImgCache={};
+function noteImg(url){ if(!_noteImgCache[url]){ const i=new Image(); i.src=url; _noteImgCache[url]=i; } return _noteImgCache[url]; }
+function laneColor(skin,c){ return c%2 ? (skin.colB||'#b06bff') : (skin.colA||'#39c2ff'); }
+function getFont(){ return "'Segoe UI',system-ui,sans-serif"; }
+
+function drawCover(img,x,y,w,h){
+  const ir=img.width/img.height, r=w/h; let dw,dh;
+  if(ir>r){ dh=h; dw=h*ir; } else { dw=w; dh=w/ir; }
+  ctx.drawImage(img, x+(w-dw)/2, y+(h-dh)/2, dw, dh);
+}
+function roundRect(x,y,w,h,r){ r=Math.min(r,w/2,h/2); ctx.beginPath(); ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function hexA(hex,a){ hex=hex.trim(); if(hex.startsWith('#')){ const n=hex.slice(1);
+  const b=n.length===3? n.split('').map(c=>c+c).join(''):n; const r=parseInt(b.slice(0,2),16),g=parseInt(b.slice(2,4),16),bl=parseInt(b.slice(4,6),16);
+  return `rgba(${r},${g},${bl},${a})`; } return hex; }
+
+/* ---- pause / finish ---- */
+function pauseGame(){
+  if(game.paused) return;
+  game.paused=true; game.pauseAt=audioCtx.currentTime;
+  game.pausePos = (audioCtx.currentTime-game.startAt);
+  if(game.source){ try{ game.source.stop(); }catch(e){} game.source=null; }
+  $('#pauseMenu').classList.remove('hidden');
+}
+function resumeGame(){
+  if(!game.paused) return;
+  $('#pauseMenu').classList.add('hidden');
+  const ctxA=ensureCtx();
+  const pos=game.pausePos; // seconds into song (can be negative during leadin)
+  game.startAt = ctxA.currentTime - pos + 0.25; // small resume buffer
+  if(game.audioBuffer && pos>0){
+    game.source=ctxA.createBufferSource(); game.source.buffer=game.audioBuffer;
+    const g=ctxA.createGain(); g.gain.value=0.85; game.source.connect(g); g.connect(ctxA.destination);
+    game.source.start(ctxA.currentTime+0.25, pos);
+  }
+  game.paused=false;
+}
+$('#pResume').onclick=resumeGame;
+$('#pRetry').onclick=()=>{ stopAudio(); startGame(game.rec, game.chart); };
+$('#pQuit').onclick=()=>{ endGame(); show('library'); renderLibrary(); };
+function stopAudio(){ if(game.source){ try{game.source.stop();}catch(e){} game.source=null; } }
+function endGame(){ game.running=false; game.paused=false; cancelAnimationFrame(game.raf); stopAudio(); $('#pauseMenu').classList.add('hidden'); }
+
+function finishGame(failed){
+  if(!game.running) return;
+  endGame();
+  showResults(failed);
+}
+
+/* ============================================================================
+   RESULTS
+============================================================================ */
+function gradeFor(acc, missCount){
+  if(acc>=99.9 && missCount===0) return {g:'SS', c:'var(--gold)'};
+  if(acc>=95) return {g:'S', c:'var(--marv)'};
+  if(acc>=90) return {g:'A', c:'var(--great)'};
+  if(acc>=80) return {g:'B', c:'var(--goodj)'};
+  if(acc>=70) return {g:'C', c:'var(--okay)'};
+  return {g:'D', c:'var(--miss)'};
+}
+function showResults(failed){
+  show('results');
+  const acc=accuracy(); const gr=gradeFor(acc, game.judge[5]);
+  const rec=game.rec, ch=game.chart;
+  const judgeCells=JUDGE_NAMES.map((nm,i)=>`
+    <div class="jcell"><span class="jn" style="color:var(${JUDGE_COL[i]})">${nm.toUpperCase()}</span><span class="jv">${game.judge[i]}</span></div>`).join('');
+  $('#resbox').innerHTML=`
+    <div class="rtop">
+      <div class="grade" style="color:${gr.c};text-shadow:0 0 40px ${gr.c}">${failed?'F':gr.g}</div>
+      <div class="rmeta">
+        <div class="rt">${escapeHtml(rec.title)}</div>
+        <div class="ra">${escapeHtml(rec.artist)}</div>
+        <div class="rd">${ch.keyCount}K · ${escapeHtml(ch.version||'')} · mapped by ${escapeHtml(rec.creator||'?')}${failed?' · <b style="color:var(--miss)">FAILED</b>':''}</div>
+      </div>
+      <div class="resacc">${acc.toFixed(2)}%<small>accuracy</small></div>
+    </div>
+    <div class="judge-grid">${judgeCells}</div>
+    <div class="resfoot">
+      <div class="bigstat">
+        <div><span>SCORE</span><b>${game.score.toLocaleString()}</b></div>
+        <div><span>MAX COMBO</span><b>${game.maxCombo}x</b></div>
+        <div><span>NOTES</span><b>${game.totalHits}</b></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="resRetry">Retry</button>
+        <button class="btn primary" id="resBack">Back to library</button>
+      </div>
+    </div>`;
+  $('#resRetry').onclick=()=>startGame(rec,ch);
+  $('#resBack').onclick=()=>{ show('library'); renderLibrary(); };
+}
+
+/* ============================================================================
+   FILE IMPORT (button + drag/drop) for .osz and .osk
+============================================================================ */
+async function handleFiles(files){
+  for(const f of files){
+    const name=f.name.toLowerCase();
+    try{
+      const buf=await f.arrayBuffer();
+      if(name.endsWith('.osk')){
+        const sn=await loadOsk(buf, f.name.replace(/\.osk$/i,'')); renderSkins(); toast('Skin imported: '+sn+' (now active)');
+      } else {
+        toast('Unpacking '+f.name+'…', 1500);
+        const rec=await loadOsz(buf); await addToLibrary(rec);
+        toast('Imported “'+rec.title+'” ('+rec.charts.length+' diff'+(rec.charts.length>1?'s':'')+')');
+      }
+    }catch(e){ toast('Failed on '+f.name+': '+(e.message||e), 4000); }
+  }
+}
+$('#importBtn').onclick=()=>$('#fileInput').click();
+$('#fileInput').onchange=e=>{ handleFiles([...e.target.files]); e.target.value=''; };
+$('#importSkinBtn').onclick=()=>$('#skinInput').click();
+$('#skinInput').onchange=e=>{ handleFiles([...e.target.files]); e.target.value=''; };
+
+let dragDepth=0;
+window.addEventListener('dragenter',e=>{ e.preventDefault(); dragDepth++; $('#dropHint').classList.remove('hidden'); });
+window.addEventListener('dragover',e=>e.preventDefault());
+window.addEventListener('dragleave',e=>{ dragDepth--; if(dragDepth<=0){ dragDepth=0; $('#dropHint').classList.add('hidden'); } });
+window.addEventListener('drop',e=>{ e.preventDefault(); dragDepth=0; $('#dropHint').classList.add('hidden');
+  if(e.dataTransfer&&e.dataTransfer.files.length) handleFiles([...e.dataTransfer.files]); });
+
+/* unlock audio on first gesture */
+window.addEventListener('pointerdown', ()=>ensureCtx(), {once:true});
+
+/* ============================================================================
+   BOOT
+============================================================================ */
+loadSettings();
+initSettingsUI();
+renderSkins();
+restoreLibrary();
+show('search');
+</script>
+</body>
+</html>
