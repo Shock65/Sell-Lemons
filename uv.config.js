@@ -1,9 +1,7 @@
 // uv.config.js
-// IMPORTANT: replace BARE_URL with your Cloudflare Worker URL once deployed.
-// Example: "https://lemons-bare.yourname.workers.dev/v3/"
 self.__uv$config = {
   prefix: "/view/",
-  bare: "https://REPLACE-ME.workers.dev/v3/",
+  bare: "https://george.dollarsawtelle.workers.dev/v3/",
   encodeUrl: (str) => encodeURIComponent(
     [...new TextEncoder().encode(str)]
       .map((b, i) => String.fromCharCode(b ^ "lemons".charCodeAt(i % 6)))
