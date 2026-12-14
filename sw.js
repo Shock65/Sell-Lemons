@@ -1,6 +1,6 @@
 // sw.js
 importScripts("https://cdn.jsdelivr.net/npm/@titaniumnetwork-dev/ultraviolet@3.2.10/dist/uv.bundle.js");
-importScripts("/uv.config.js");
+importScripts("/Sell-Lemons/uv.config.js");
 importScripts(__uv$config.sw);
 
 const uv = new UVServiceWorker();
