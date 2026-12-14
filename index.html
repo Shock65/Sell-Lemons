@@ -195,7 +195,13 @@
     <div class="screen" id="screen-search">
       <div class="section-title">Import songs from osu! &middot; powered by osu.direct</div>
       <div class="searchbar">
-        <input id="searchInput" placeholder="Search a song, artist, or mapper…  (e.g. camellia, savage, tatsh)">
+        <input id="linkInput" placeholder="Paste osu! beatmap link or set ID — works even if search is blocked">
+        <button class="btn primary" id="linkGo">Download .osz</button>
+        <a class="btn" id="browseDirect" href="https://osu.direct" target="_blank" rel="noopener">Browse osu.direct ↗</a>
+      </div>
+      <div id="linkOut" class="status-note">Network blocks in-game import? Use the box above (or <b>Browse</b>) to download an <b>.osz</b> file, then tap <b>Import .osz / .osk</b> (top right) and pick it. Downloads work even when live search doesn't.</div>
+      <div class="searchbar">
+        <input id="searchInput" placeholder="…or search here (needs an unblocked connection):  camellia, savage, tatsh">
         <button class="btn primary" id="searchGo">Search</button>
       </div>
       <div class="chipbar" id="modeChips">
@@ -634,6 +640,30 @@ function setSearchStatus(m){ $('#searchStatus').textContent=m; }
 $('#searchGo').onclick = doSearch;
 $('#searchInput').addEventListener('keydown', e=>{ if(e.key==='Enter') doSearch(); });
 
+/* ---- download-by-link/ID (navigation download; survives CORS blocks) ---- */
+function oszUrl(id){ return 'https://osu.direct/api/d/'+id+'?noVideo=1'; }
+function extractSetId(s){
+  s=(s||'').trim(); if(!s) return null;
+  if(/^\d+$/.test(s)) return s;
+  const m = s.match(/beatmapsets\/(\d+)/) || s.match(/\/s\/(\d+)/) || s.match(/\/d\/(\d+)/) || s.match(/(\d{3,})/);
+  return m ? m[1] : null;
+}
+function triggerDownload(id){
+  const url=oszUrl(id);
+  const a=document.createElement('a'); a.href=url; a.download=id+'.osz'; a.target='_blank'; a.rel='noopener';
+  document.body.appendChild(a); a.click(); setTimeout(()=>a.remove(),100);
+  return url;
+}
+$('#linkGo').onclick=()=>{
+  const id=extractSetId($('#linkInput').value);
+  const out=$('#linkOut');
+  if(!id){ out.innerHTML='Couldn\'t find a set ID in that — paste an osu! <b>beatmapset</b> link (the number after /beatmapsets/) or just the number.'; return; }
+  const url=triggerDownload(id);
+  out.innerHTML='Downloading set <b>#'+id+'</b>… once it saves, tap <b>Import .osz / .osk</b> (top right) and choose the file. '+
+    '<a href="'+url+'" target="_blank" rel="noopener">Tap here if the download didn\'t start ↗</a>';
+};
+$('#linkInput').addEventListener('keydown', e=>{ if(e.key==='Enter') $('#linkGo').click(); });
+
 async function doSearch(){
   const q = $('#searchInput').value.trim();
   if(!q){ toast('Type something to search'); return; }
@@ -645,9 +675,8 @@ async function doSearch(){
     for(const s of sets) box.appendChild(renderSetCard(s));
   }catch(e){
     setSearchStatus('');
-    box.innerHTML = '<div class="empty"><div class="big">⚠️</div><div>Couldn\'t reach the mirror from this page.<br>'+
-      'This is usually a cross-origin (CORS) block in the preview. Open the artifact in its own tab, or '+
-      '<b>drag an .osz file</b> onto the window to import locally.<br><span class="mini">'+(e.message||e)+'</span></div></div>';
+    box.innerHTML = '<div class="empty"><div class="big">⚠️</div><div>Your network blocked the live search.<br>'+
+      'Use the <b>Download .osz</b> box or <b>Browse osu.direct</b> at the top — plain downloads still work — then tap <b>Import .osz / .osk</b> and pick the file.<br><span class="mini">'+(e.message||e)+'</span></div></div>';
   }
 }
 function renderSetCard(s){
@@ -664,7 +693,8 @@ function renderSetCard(s){
      <div class="prog hidden"><i></i></div>`);
   const actions = el('div','actions');
   const btn = el('button','btn sm primary','Import');
-  actions.appendChild(btn);
+  const dl = el('a','btn sm','⬇ .osz'); dl.href=oszUrl(s.setId); dl.download=s.setId+'.osz'; dl.target='_blank'; dl.rel='noopener'; dl.title='Download the .osz, then Import it (works on blocked networks)';
+  actions.appendChild(btn); actions.appendChild(dl);
   card.appendChild(img); card.appendChild(meta); card.appendChild(actions);
   btn.onclick = async ()=>{
     btn.disabled=true; btn.textContent='…';
